@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CHEM-LOCK 3000 – Das Notfall-Protokoll</title>
+    <style>
+        /* ============================================================
+           CHEM-LOCK 3000 – Escape Room Stylesheet
+           Theme: Dunkles Labor / Terminal-Ästhetik
+           Zum Anpassen: Farben in :root ändern
+           ============================================================ */
+
+        :root {
+            --bg-primary:    #07090f;
+            --bg-secondary:  #0e1420;
+            --bg-card:       #131c2e;
+            --bg-input:      #080c16;
+            --bg-hint:       #0f1a10;
+
+            --text-primary:  #dde6f0;
+            --text-secondary:#7a92aa;
+            --text-muted:    #3d5068;
+
+            --green:         #22c55e;
+            --green-glow:    rgba(34,197,94,0.25);
+            --cyan:          #22d3ee;
+            --cyan-glow:     rgba(34,211,238,0.2);
+            --yellow:        #f59e0b;
+            --red:           #f43f5e;
+            --purple:        #a78bfa;
+
+            --border:        #1a2840;
+            --border-bright: #2a4060;
+
+            --font-mono: 'Courier New', Courier, monospace;
+            --font-ui:   system-ui, -apple-system, sans-serif;
+
+            --radius: 8px;
+            --transition: 0.25s ease;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-family: var(--font-ui);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        /* ---- Utility ---- */
+        .hidden { display: none !important; }
+
+        sub, sup { font-size: 0.72em; line-height: 0; position: relative; vertical-align: baseline; }
+        sub { bottom: -0.2em; }
+        sup { top: -0.4em; }
+
+        /* ---- Scanlines overlay (visual effect) ---- */
+        body::before {
+            content: '';
+            position: fixed; inset: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0,0,0,0.06) 2px,
+                rgba(0,0,0,0.06) 4px
+            );
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        /* ============================================================
+           HEADER BAR
+           ============================================================ */
+        #header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-bright);
+            padding: 0.6rem 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            position: sticky; top: 0; z-index: 100;
+        }
+        #header.hidden { display: none !important; }
+
+        .logo {
+            font-family: var(--font-mono);
+            font-size: 1rem;
+            font-weight: bold;
+            color: var(--cyan);
+            letter-spacing: 0.12em;
+            text-shadow: 0 0 12px var(--cyan-glow);
+            white-space: nowrap;
+        }
+        .logo span { color: var(--green); }
+
+        /* Timer */
+        #timer-wrap {
+            display: flex; align-items: center; gap: 0.5rem;
+        }
+        #timer-label {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            letter-spacing: 0.08em;
+        }
+        #timer {
+            font-family: var(--font-mono);
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--green);
+            letter-spacing: 0.05em;
+            text-shadow: 0 0 10px var(--green-glow);
+            min-width: 5ch;
+            transition: color var(--transition);
+        }
+        #timer.warn  { color: var(--yellow); text-shadow: 0 0 10px rgba(245,158,11,0.4); }
+        #timer.danger{ color: var(--red);    text-shadow: 0 0 12px rgba(244,63,94,0.5); animation: pulse 1s infinite; }
+
+        /* Progress dots */
+        #progress {
+            display: flex; gap: 0.4rem; align-items: center;
+        }
+        .pdot {
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            border: 2px solid var(--border-bright);
+            background: var(--bg-card);
+            display: flex; align-items: center; justify-content: center;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            transition: all var(--transition);
+        }
+        .pdot.active  { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 8px var(--cyan-glow); }
+        .pdot.done    { border-color: var(--green); background: var(--green); color: #000; }
+
+        /* ============================================================
+           SCREENS (start / game / end)
+           ============================================================ */
+        .screen { padding: 2rem 1rem; }
+
+        /* ---- START SCREEN ---- */
+        #screen-start {
+            min-height: 100vh;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center;
+            padding: 2rem 1.5rem;
+        }
+
+        .start-logo {
+            font-family: var(--font-mono);
+            font-size: clamp(1.8rem, 5vw, 3.5rem);
+            font-weight: bold;
+            color: var(--cyan);
+            letter-spacing: 0.1em;
+            text-shadow: 0 0 30px var(--cyan-glow);
+            margin-bottom: 0.3rem;
+        }
+        .start-sub {
+            font-family: var(--font-mono);
+            font-size: clamp(0.8rem, 2vw, 1rem);
+            color: var(--green);
+            letter-spacing: 0.25em;
+            text-transform: uppercase;
+            margin-bottom: 2.5rem;
+        }
+
+        .story-box {
+            max-width: 680px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-bright);
+            border-radius: var(--radius);
+            padding: 1.8rem 2rem;
+            text-align: left;
+            margin-bottom: 2rem;
+        }
+        .story-box .story-label {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--cyan);
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            margin-bottom: 0.8rem;
+        }
+        .story-box p {
+            color: var(--text-secondary);
+            line-height: 1.75;
+            font-size: 0.95rem;
+        }
+        .story-box p + p { margin-top: 0.8rem; }
+        .story-box strong { color: var(--text-primary); }
+
+        .start-meta {
+            display: flex; gap: 1.5rem; justify-content: center; flex-wrap: wrap;
+            margin-bottom: 2rem;
+        }
+        .meta-badge {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 0.5rem 1rem;
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+        }
+        .meta-badge span { color: var(--cyan); font-weight: bold; }
+
+        /* ---- GAME SCREEN ---- */
+        #screen-game {
+            max-width: 820px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem 4rem;
+        }
+
+        /* Puzzle card */
+        .puzzle-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-bright);
+            border-radius: var(--radius);
+            overflow: hidden;
+            margin-bottom: 1.5rem;
+        }
+
+        .puzzle-header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            padding: 1rem 1.5rem;
+            display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+        }
+        .puzzle-badge {
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            letter-spacing: 0.15em;
+            color: #000;
+            background: var(--cyan);
+            border-radius: 3px;
+            padding: 0.2rem 0.5rem;
+            white-space: nowrap;
+        }
+        .puzzle-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        .puzzle-topic {
+            margin-left: auto;
+            font-size: 0.75rem;
+            color: var(--purple);
+            font-family: var(--font-mono);
+            letter-spacing: 0.05em;
+        }
+
+        .puzzle-story {
+            padding: 1.2rem 1.5rem;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            line-height: 1.7;
+            font-style: italic;
+        }
+        .puzzle-story::before {
+            content: '// ';
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+
+        .puzzle-body { padding: 1.5rem; }
+
+        .task-label {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--cyan);
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            margin-bottom: 0.8rem;
+        }
+
+        /* Chemical formula table */
+        .chem-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1rem 0;
+            font-size: 0.9rem;
+        }
+        .chem-table th {
+            text-align: left;
+            padding: 0.5rem 0.8rem;
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            letter-spacing: 0.12em;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border);
+        }
+        .chem-table td {
+            padding: 0.65rem 0.8rem;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-secondary);
+        }
+        .chem-table tr:last-child td { border-bottom: none; }
+        .chem-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+        .formula {
+            font-family: var(--font-mono);
+            color: var(--text-primary);
+            font-size: 1rem;
+        }
+        .formula .marked {
+            color: var(--yellow);
+            font-weight: bold;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        /* Reaction equations */
+        .reaction {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1rem 1.5rem;
+            font-family: var(--font-mono);
+            font-size: 1rem;
+            color: var(--text-primary);
+            text-align: center;
+            letter-spacing: 0.05em;
+            margin: 1rem 0;
+            line-height: 2;
+        }
+        .reaction .arrow { color: var(--cyan); margin: 0 0.5rem; }
+        .reaction .coeff { color: var(--yellow); font-weight: bold; }
+        .reaction .mol   { color: var(--text-primary); }
+        .reaction .blank {
+            display: inline-block;
+            width: 1.8em;
+            border-bottom: 2px solid var(--cyan);
+            vertical-align: baseline;
+            color: var(--cyan);
+            text-align: center;
+        }
+
+        /* pH table */
+        .ph-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1rem 0;
+        }
+        .ph-table th {
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            letter-spacing: 0.12em;
+            color: var(--text-muted);
+            text-align: left;
+            padding: 0.5rem 0.8rem;
+            border-bottom: 1px solid var(--border);
+        }
+        .ph-table td {
+            padding: 0.65rem 0.8rem;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+        .ph-table tr:last-child td { border-bottom: none; }
+        .ph-table .ask-ph  { color: var(--red);    font-family: var(--font-mono); font-weight: bold; }
+        .ph-table .ask-poh { color: var(--purple); font-family: var(--font-mono); font-weight: bold; }
+
+        /* Ester puzzle */
+        .reaction-scheme {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1.5rem;
+            margin: 1rem 0;
+        }
+        .reaction-scheme .educts {
+            display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+            justify-content: center; margin-bottom: 0.8rem;
+        }
+        .reaction-scheme .plus { color: var(--text-muted); font-size: 1.3rem; }
+        .molecule {
+            text-align: center;
+        }
+        .molecule .name {
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            color: var(--cyan);
+            margin-bottom: 0.2rem;
+        }
+        .molecule .struct {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+        .reaction-arrow-row {
+            text-align: center; font-size: 1.2rem; color: var(--yellow);
+            margin-bottom: 0.5rem;
+        }
+        .reaction-arrow-row small {
+            display: block; font-size: 0.72rem; color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+        .reaction-products {
+            display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+            justify-content: center;
+        }
+        .molecule.unknown .struct {
+            color: var(--yellow); border: 1px dashed var(--yellow);
+            padding: 0.3rem 0.8rem; border-radius: 4px;
+        }
+
+        /* Code input area */
+        .code-area {
+            margin-top: 1.8rem;
+            border-top: 1px solid var(--border);
+            padding-top: 1.5rem;
+        }
+        .code-label {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            letter-spacing: 0.15em;
+            margin-bottom: 0.6rem;
+        }
+        .code-input-row {
+            display: flex; gap: 0.75rem; align-items: stretch; flex-wrap: wrap;
+        }
+        .code-input {
+            flex: 1; min-width: 180px;
+            background: var(--bg-input);
+            border: 2px solid var(--border-bright);
+            border-radius: var(--radius);
+            color: var(--text-primary);
+            font-family: var(--font-mono);
+            font-size: 1.3rem;
+            letter-spacing: 0.25em;
+            padding: 0.6rem 1rem;
+            outline: none;
+            text-transform: uppercase;
+            transition: border-color var(--transition), box-shadow var(--transition);
+        }
+        .code-input:focus {
+            border-color: var(--cyan);
+            box-shadow: 0 0 0 3px var(--cyan-glow);
+        }
+        .code-input.error {
+            border-color: var(--red);
+            animation: shake 0.35s ease;
+        }
+        .code-input.success {
+            border-color: var(--green);
+            box-shadow: 0 0 0 3px var(--green-glow);
+        }
+
+        .feedback {
+            font-size: 0.82rem;
+            margin-top: 0.5rem;
+            min-height: 1.2em;
+            font-family: var(--font-mono);
+            transition: opacity var(--transition);
+        }
+        .feedback.err { color: var(--red); }
+        .feedback.ok  { color: var(--green); }
+
+        /* Hint system */
+        .hint-section { margin-top: 1.5rem; }
+        .hint-toggle {
+            background: none;
+            border: 1px solid var(--border-bright);
+            border-radius: var(--radius);
+            color: var(--yellow);
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            padding: 0.45rem 0.9rem;
+            cursor: pointer;
+            letter-spacing: 0.08em;
+            transition: all var(--transition);
+            display: flex; align-items: center; gap: 0.4rem;
+        }
+        .hint-toggle:hover {
+            background: rgba(245,158,11,0.08);
+            border-color: var(--yellow);
+        }
+        .hint-toggle .hint-count {
+            background: var(--yellow);
+            color: #000;
+            border-radius: 3px;
+            padding: 0 0.35rem;
+            font-size: 0.68rem;
+        }
+
+        .hint-box {
+            background: var(--bg-hint);
+            border: 1px solid #1a2f1a;
+            border-radius: var(--radius);
+            padding: 1rem 1.2rem;
+            margin-top: 0.75rem;
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+            line-height: 1.65;
+        }
+        .hint-item {
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #1a2f1a;
+            display: flex; gap: 0.6rem;
+        }
+        .hint-item:last-child { border-bottom: none; }
+        .hint-item .hint-num {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--yellow);
+            white-space: nowrap;
+            padding-top: 0.15rem;
+        }
+        .hint-item.locked {
+            color: var(--text-muted);
+            font-style: italic;
+        }
+        .hint-next-btn {
+            background: none;
+            border: 1px dashed var(--yellow);
+            border-radius: var(--radius);
+            color: var(--yellow);
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            padding: 0.4rem 0.8rem;
+            cursor: pointer;
+            margin-top: 0.6rem;
+            transition: all var(--transition);
+        }
+        .hint-next-btn:hover { background: rgba(245,158,11,0.08); }
+        .hint-next-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        /* ---- SUCCESS OVERLAY ---- */
+        #success-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 500;
+            animation: fadeIn 0.3s ease;
+        }
+        .success-card {
+            background: var(--bg-card);
+            border: 2px solid var(--green);
+            border-radius: var(--radius);
+            padding: 2rem 2.5rem;
+            text-align: center;
+            max-width: 480px;
+            width: 90%;
+            box-shadow: 0 0 40px var(--green-glow);
+            animation: slideUp 0.35s ease;
+        }
+        .success-card .icon { font-size: 3rem; margin-bottom: 0.5rem; }
+        .success-card h2 {
+            font-family: var(--font-mono);
+            font-size: 1.3rem;
+            color: var(--green);
+            letter-spacing: 0.1em;
+            margin-bottom: 0.5rem;
+        }
+        .success-card p { color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1.2rem; }
+
+        /* ---- END / ESCAPE SCREEN ---- */
+        #screen-end {
+            min-height: 100vh;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 2rem 1.5rem;
+        }
+        .end-icon { font-size: 4rem; margin-bottom: 1rem; animation: bounce 1s ease 3; }
+        .end-title {
+            font-family: var(--font-mono);
+            font-size: clamp(1.6rem, 4vw, 2.8rem);
+            color: var(--green);
+            letter-spacing: 0.1em;
+            text-shadow: 0 0 30px var(--green-glow);
+            margin-bottom: 0.5rem;
+        }
+        .end-sub {
+            font-family: var(--font-mono);
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            letter-spacing: 0.15em;
+            margin-bottom: 2rem;
+        }
+        .end-stats {
+            background: var(--bg-card);
+            border: 1px solid var(--border-bright);
+            border-radius: var(--radius);
+            padding: 1.5rem 2rem;
+            margin-bottom: 2rem;
+            max-width: 420px; width: 100%;
+        }
+        .stat-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.9rem;
+        }
+        .stat-row:last-child { border-bottom: none; }
+        .stat-row .stat-label { color: var(--text-muted); font-family: var(--font-mono); font-size: 0.78rem; }
+        .stat-row .stat-val   { color: var(--cyan); font-family: var(--font-mono); font-weight: bold; }
+
+        /* ---- TIMEOUT SCREEN ---- */
+        #screen-timeout {
+            min-height: 100vh;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 2rem;
+        }
+        .timeout-icon { font-size: 3.5rem; margin-bottom: 1rem; }
+        .timeout-title {
+            font-family: var(--font-mono);
+            font-size: clamp(1.4rem, 4vw, 2.4rem);
+            color: var(--red);
+            letter-spacing: 0.1em;
+            margin-bottom: 0.5rem;
+        }
+        .timeout-sub {
+            color: var(--text-secondary); max-width: 500px; font-size: 0.95rem; line-height: 1.7;
+            margin-bottom: 2rem;
+        }
+
+        /* ---- BUTTONS ---- */
+        .btn {
+            display: inline-flex; align-items: center; gap: 0.5rem;
+            padding: 0.75rem 1.8rem;
+            border-radius: var(--radius);
+            font-family: var(--font-mono);
+            font-size: 0.9rem;
+            letter-spacing: 0.1em;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            transition: all var(--transition);
+            text-transform: uppercase;
+        }
+        .btn-primary {
+            background: var(--cyan);
+            color: #000;
+        }
+        .btn-primary:hover { background: #38e0f5; transform: translateY(-1px); box-shadow: 0 4px 20px var(--cyan-glow); }
+        .btn-success {
+            background: var(--green);
+            color: #000;
+        }
+        .btn-success:hover { transform: translateY(-1px); box-shadow: 0 4px 20px var(--green-glow); }
+        .btn-danger {
+            background: var(--red);
+            color: #fff;
+        }
+        .btn-danger:hover { transform: translateY(-1px); }
+        .btn-outline {
+            background: none;
+            border: 2px solid var(--cyan);
+            color: var(--cyan);
+        }
+        .btn-outline:hover { background: rgba(34,211,238,0.08); }
+
+        /* ============================================================
+           ANIMATIONS
+           ============================================================ */
+        @keyframes pulse  { 0%,100%{opacity:1} 50%{opacity:0.4} }
+        @keyframes shake  { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+        @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+        @keyframes slideUp{ from{transform:translateY(20px);opacity:0} to{transform:translateY(0);opacity:1} }
+        @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-12px)} }
+        @keyframes blink  { 0%,100%{opacity:1} 50%{opacity:0} }
+
+        .cursor::after {
+            content: '█';
+            animation: blink 1s step-end infinite;
+            color: var(--cyan);
+        }
+
+        /* ============================================================
+           RESPONSIVE
+           ============================================================ */
+        @media (max-width: 600px) {
+            #header { padding: 0.5rem 1rem; }
+            .logo   { font-size: 0.8rem; }
+            #timer  { font-size: 1.2rem; }
+            .pdot   { width: 22px; height: 22px; font-size: 0.6rem; }
+            .puzzle-header { padding: 0.8rem 1rem; }
+            .puzzle-body   { padding: 1rem; }
+            .reaction { font-size: 0.85rem; padding: 0.8rem; }
+            .code-input { font-size: 1.1rem; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ================================================================
+     HEADER (sichtbar während des Spiels)
+     ================================================================ -->
+<header id="header" class="hidden">
+    <div class="logo">CHEM<span>-</span>LOCK 3000</div>
+    <div id="progress">
+        <div class="pdot active" id="pdot-0" title="Eingangsschleuse">1</div>
+        <div class="pdot"        id="pdot-1" title="Labor A">2</div>
+        <div class="pdot"        id="pdot-2" title="Chemikalienlager">3</div>
+        <div class="pdot"        id="pdot-3" title="Notausgang">4</div>
+    </div>
+    <div id="timer-wrap">
+        <div id="timer-label">ZEIT</div>
+        <div id="timer">40:00</div>
+    </div>
+</header>
+
+
+<!-- ================================================================
+     START SCREEN
+     ================================================================ -->
+<div id="screen-start">
+    <div class="start-logo">CHEM-LOCK 3000</div>
+    <div class="start-sub">Das Notfall-Protokoll<span class="cursor"></span></div>
+
+    <div class="story-box">
+        <div class="story-label">// SITUATIONSBERICHT</div>
+        <p>
+            Es ist <strong>22:47 Uhr</strong>. Du bist allein im Städtischen Chemie-Institut
+            und hast dich beim Abendpraktikum vergraben. Plötzlich: Alarm.
+        </p>
+        <p>
+            Das neue Sicherheitssystem <strong>CHEM-LOCK 3000</strong> – installiert vom
+            pensionierten Sicherheitsbeauftragten <strong>Dr. E. Molitor</strong> – hat alle
+            Ausgänge verriegelt. Sein Entsperrprotokoll? Vier chemische Rätsel,
+            weil <em>„ein Dieb keine Chemie kennt"</em>.
+        </p>
+        <p>
+            Du kennst Chemie. Dein Handy zeigt <strong>3&nbsp;% Akku</strong>.
+            Du hast <strong>40 Minuten</strong>.
+        </p>
+    </div>
+
+    <div class="start-meta">
+        <div class="meta-badge">⏱ Timer: <span>40 Minuten</span></div>
+        <div class="meta-badge">🧪 Rätsel: <span>4 Räume</span></div>
+        <div class="meta-badge">💡 Hinweise: <span>3 pro Rätsel</span></div>
+    </div>
+
+    <button class="btn btn-primary" onclick="startGame()">
+        ▶&nbsp; SYSTEM STARTEN
+    </button>
+</div>
+
+
+<!-- ================================================================
+     GAME SCREEN
+     ================================================================ -->
+<div id="screen-game" class="hidden">
+
+    <!-- ---- RÄTSEL 1: Eingangsschleuse – Oxidationszahlen ---- -->
+    <div id="puzzle-0" class="puzzle-card">
+        <div class="puzzle-header">
+            <span class="puzzle-badge">RAUM 1</span>
+            <span class="puzzle-title">Eingangsschleuse – Die Oxidationszahl-Matrix</span>
+            <span class="puzzle-topic">Redoxchemie</span>
+        </div>
+        <div class="puzzle-story">
+            Das Terminal der Eingangsschleuse ist noch aktiv. Auf dem Bildschirm leuchten
+            vier chemische Formeln auf, daneben der Hinweis: <em>„Kenne deine
+            Oxidationszahlen – dann kennst du den Weg."</em>
+        </div>
+        <div class="puzzle-body">
+            <div class="task-label">// AUFGABE</div>
+            <p style="color:var(--text-secondary); font-size:0.9rem; margin-bottom:0.6rem;">
+                Bestimme die Oxidationszahl des <u style="color:var(--yellow)">unterstrichenen</u>
+                Elements in jeder Verbindung.<br>
+                Der vierstellige Code ergibt sich aus den <strong>Absolutwerten</strong>
+                (von oben nach unten).
+            </p>
+
+            <table class="chem-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Formel</th>
+                        <th>Gesuchtes Element</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="color:var(--text-muted);font-family:var(--font-mono)">1</td>
+                        <td class="formula">K<span class="marked">Mn</span>O<sub>4</sub></td>
+                        <td style="color:var(--yellow)">Mn</td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);font-family:var(--font-mono)">2</td>
+                        <td class="formula">Na<sub>2</sub><span class="marked">S</span>O<sub>3</sub></td>
+                        <td style="color:var(--yellow)">S</td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);font-family:var(--font-mono)">3</td>
+                        <td class="formula">K<sub>2</sub><span class="marked">Cr</span><sub>2</sub>O<sub>7</sub></td>
+                        <td style="color:var(--yellow)">Cr</td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);font-family:var(--font-mono)">4</td>
+                        <td class="formula"><span class="marked">N</span>H<sub>4</sub><sup>+</sup></td>
+                        <td style="color:var(--yellow)">N &nbsp;<small style="color:var(--text-muted)">(Absolutwert!)</small></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="code-area">
+                <div class="code-label">// ZUGANGSCODE EINGEBEN (4 Ziffern)</div>
+                <div class="code-input-row">
+                    <input class="code-input" id="input-0" type="text" maxlength="10"
+                           placeholder="?????"
+                           onkeydown="if(event.key==='Enter') submitCode(0)"
+                           autocomplete="off">
+                    <button class="btn btn-primary" onclick="submitCode(0)">EINGABE</button>
+                </div>
+                <div class="feedback" id="feedback-0"></div>
+            </div>
+
+            <div class="hint-section">
+                <button class="hint-toggle" onclick="toggleHints(0)">
+                    💡 Hinweise
+                    <span class="hint-count" id="hint-count-0">3</span>
+                </button>
+                <div class="hint-box hidden" id="hint-box-0">
+                    <div id="hints-0">
+                        <!-- Hinweise werden per JS eingeblendet -->
+                    </div>
+                    <button class="hint-next-btn" id="hint-btn-0" onclick="showNextHint(0)">
+                        Nächsten Hinweis anzeigen →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div><!-- /puzzle-0 -->
+
+
+    <!-- ---- RÄTSEL 2: Labor A – pH-Kalibrierung ---- -->
+    <div id="puzzle-1" class="puzzle-card hidden">
+        <div class="puzzle-header">
+            <span class="puzzle-badge">RAUM 2</span>
+            <span class="puzzle-title">Labor A – Die pH-Kalibrierung</span>
+            <span class="puzzle-topic">Säure-Base · pH-Wert</span>
+        </div>
+        <div class="puzzle-story">
+            Im Labor steht ein altes Kalibriergerät. Auf dem Display: vier Lösungen
+            und eine Fehlermeldung: <em>„Kalibrierung unvollständig – bitte pH- bzw.
+            pOH-Werte manuell eingeben. Ergebnisse als Code am Gerät bestätigen."</em>
+        </div>
+        <div class="puzzle-body">
+            <div class="task-label">// AUFGABE</div>
+            <p style="color:var(--text-secondary); font-size:0.9rem; margin-bottom:0.6rem;">
+                Berechne für jede Lösung den angegebenen Wert (pH oder pOH).<br>
+                Alle vier Ergebnisse sind <strong>einstellige ganze Zahlen</strong>.
+                Die Ziffern von 1–4 hintereinander ergeben den Code.
+            </p>
+            <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:1rem; font-family:var(--font-mono);">
+                Hinweis: pH = −log c(H⁺) &nbsp;|&nbsp; pOH = −log c(OH⁻) &nbsp;|&nbsp; pH + pOH = 14
+            </p>
+
+            <table class="ph-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Lösung</th>
+                        <th>Konzentration</th>
+                        <th>Gesucht</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="color:var(--text-muted);font-family:var(--font-mono)">1</td>
+                        <td class="formula">HCl (aq)</td>
+                        <td style="font-family:var(--font-mono); font-size:0.85rem;">
+                            c = 10<sup>−3</sup> mol/L</td>
+                        <td><span class="ask-ph">pH</span></td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);font-family:var(--font-mono)">2</td>
+                        <td class="formula">KOH (aq)</td>
+                        <td style="font-family:var(--font-mono); font-size:0.85rem;">
+                            c = 10<sup>−2</sup> mol/L</td>
+                        <td><span class="ask-poh">pOH</span></td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);font-family:var(--font-mono)">3</td>
+                        <td class="formula">HBr (aq)</td>
+                        <td style="font-family:var(--font-mono); font-size:0.85rem;">
+                            c = 10<sup>−5</sup> mol/L</td>
+                        <td><span class="ask-ph">pH</span></td>
+                    </tr>
+                    <tr>
+                        <td style="color:var(--text-muted);font-family:var(--font-mono)">4</td>
+                        <td class="formula">NaOH (aq)</td>
+                        <td style="font-family:var(--font-mono); font-size:0.85rem;">
+                            c = 10<sup>−1</sup> mol/L</td>
+                        <td><span class="ask-poh">pOH</span></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="code-area">
+                <div class="code-label">// ZUGANGSCODE EINGEBEN (4 Ziffern)</div>
+                <div class="code-input-row">
+                    <input class="code-input" id="input-1" type="text" maxlength="10"
+                           placeholder="?????"
+                           onkeydown="if(event.key==='Enter') submitCode(1)"
+                           autocomplete="off">
+                    <button class="btn btn-primary" onclick="submitCode(1)">EINGABE</button>
+                </div>
+                <div class="feedback" id="feedback-1"></div>
+            </div>
+
+            <div class="hint-section">
+                <button class="hint-toggle" onclick="toggleHints(1)">
+                    💡 Hinweise
+                    <span class="hint-count" id="hint-count-1">3</span>
+                </button>
+                <div class="hint-box hidden" id="hint-box-1">
+                    <div id="hints-1"></div>
+                    <button class="hint-next-btn" id="hint-btn-1" onclick="showNextHint(1)">
+                        Nächsten Hinweis anzeigen →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div><!-- /puzzle-1 -->
+
+
+    <!-- ---- RÄTSEL 3: Chemikalienlager – Stöchiometrie ---- -->
+    <div id="puzzle-2" class="puzzle-card hidden">
+        <div class="puzzle-header">
+            <span class="puzzle-badge">RAUM 3</span>
+            <span class="puzzle-title">Chemikalienlager – Die Verbrennung</span>
+            <span class="puzzle-topic">Stöchiometrie</span>
+        </div>
+        <div class="puzzle-story">
+            Im Chemikalienlager hängt ein Klemmbrett. Darauf in Molitors Handschrift:
+            <em>„Der Code ist in der Reaktionsgleichung. Balanciere sie vollständig –
+            die Koeffizienten zeigen dir den Weg."</em>
+        </div>
+        <div class="puzzle-body">
+            <div class="task-label">// AUFGABE</div>
+            <p style="color:var(--text-secondary); font-size:0.9rem; margin-bottom:1rem;">
+                Balanciere die vollständige Verbrennung von Propan (C<sub>3</sub>H<sub>8</sub>)
+                mit Sauerstoff.<br>
+                Der vierstellige Code ergibt sich aus den Koeffizienten in dieser Reihenfolge:
+                <strong style="color:var(--cyan)">C<sub>3</sub>H<sub>8</sub> &nbsp;·&nbsp; O<sub>2</sub> &nbsp;·&nbsp; CO<sub>2</sub> &nbsp;·&nbsp; H<sub>2</sub>O</strong>
+            </p>
+
+            <div class="reaction">
+                <span class="blank" id="coeff-a">?</span>&nbsp;<span class="mol">C<sub>3</sub>H<sub>8</sub></span>
+                &nbsp;+&nbsp;
+                <span class="blank" id="coeff-b">?</span>&nbsp;<span class="mol">O<sub>2</sub></span>
+                <span class="arrow">→</span>
+                <span class="blank" id="coeff-c">?</span>&nbsp;<span class="mol">CO<sub>2</sub></span>
+                &nbsp;+&nbsp;
+                <span class="blank" id="coeff-d">?</span>&nbsp;<span class="mol">H<sub>2</sub>O</span>
+            </div>
+
+            <p style="color:var(--text-muted); font-size:0.8rem; font-family:var(--font-mono); margin-top:0.5rem;">
+                Tipp: Balanciere in dieser Reihenfolge: C → H → O
+            </p>
+
+            <div class="code-area">
+                <div class="code-label">// ZUGANGSCODE EINGEBEN (4 Ziffern)</div>
+                <div class="code-input-row">
+                    <input class="code-input" id="input-2" type="text" maxlength="10"
+                           placeholder="?????"
+                           onkeydown="if(event.key==='Enter') submitCode(2)"
+                           autocomplete="off">
+                    <button class="btn btn-primary" onclick="submitCode(2)">EINGABE</button>
+                </div>
+                <div class="feedback" id="feedback-2"></div>
+            </div>
+
+            <div class="hint-section">
+                <button class="hint-toggle" onclick="toggleHints(2)">
+                    💡 Hinweise
+                    <span class="hint-count" id="hint-count-2">3</span>
+                </button>
+                <div class="hint-box hidden" id="hint-box-2">
+                    <div id="hints-2"></div>
+                    <button class="hint-next-btn" id="hint-btn-2" onclick="showNextHint(2)">
+                        Nächsten Hinweis anzeigen →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div><!-- /puzzle-2 -->
+
+
+    <!-- ---- RÄTSEL 4: Notausgang – Organische Chemie ---- -->
+    <div id="puzzle-3" class="puzzle-card hidden">
+        <div class="puzzle-header">
+            <span class="puzzle-badge">RAUM 4</span>
+            <span class="puzzle-title">Notausgang – Der Ester-Schlüssel</span>
+            <span class="puzzle-topic">Organische Chemie</span>
+        </div>
+        <div class="puzzle-story">
+            Eine letzte Nachricht flackert auf dem Bildschirm am Notausgang:
+            <em>„Der finale Code ist kein Zahlencode. Es ist die Stoffklasse des Produkts.
+            Nenne sie – und du bist frei."</em>
+        </div>
+        <div class="puzzle-body">
+            <div class="task-label">// AUFGABE</div>
+            <p style="color:var(--text-secondary); font-size:0.9rem; margin-bottom:1rem;">
+                Welche <strong>Stoffklasse</strong> entsteht bei der folgenden Reaktion?
+                Gib den deutschen Begriff ein (Großbuchstaben).
+            </p>
+
+            <div class="reaction-scheme">
+                <div class="educts">
+                    <div class="molecule">
+                        <div class="name">Ethanol</div>
+                        <div class="struct">CH<sub>3</sub>-CH<sub>2</sub>-<strong style="color:var(--green)">OH</strong></div>
+                    </div>
+                    <span class="plus">+</span>
+                    <div class="molecule">
+                        <div class="name">Essigsäure (Ethansäure)</div>
+                        <div class="struct">CH<sub>3</sub>-<strong style="color:var(--green)">COOH</strong></div>
+                    </div>
+                </div>
+                <div class="reaction-arrow-row">
+                    ⟶
+                    <small>H<sub>2</sub>SO<sub>4</sub> (konz.), Δ</small>
+                </div>
+                <div class="reaction-products">
+                    <div class="molecule unknown">
+                        <div class="name" style="color:var(--yellow)">Produkt A</div>
+                        <div class="struct">CH<sub>3</sub>-COO-CH<sub>2</sub>CH<sub>3</sub> &nbsp;+&nbsp; H<sub>2</sub>O</div>
+                    </div>
+                </div>
+            </div>
+
+            <p style="color:var(--text-muted); font-size:0.8rem; font-family:var(--font-mono); margin-top:0.8rem;">
+                Reaktionstyp dieser Reaktion: ___________________<br>
+                Produktname (Trivialname): Essigsäureethylester / Ethylacetat<br>
+                Gesuchte Stoffklasse: <span style="color:var(--yellow)">?????</span>
+            </p>
+
+            <div class="code-area">
+                <div class="code-label">// FINALEN CODE EINGEBEN (Stoffklasse auf Deutsch)</div>
+                <div class="code-input-row">
+                    <input class="code-input" id="input-3" type="text" maxlength="20"
+                           placeholder="?????"
+                           onkeydown="if(event.key==='Enter') submitCode(3)"
+                           autocomplete="off">
+                    <button class="btn btn-primary" onclick="submitCode(3)">EINGABE</button>
+                </div>
+                <div class="feedback" id="feedback-3"></div>
+            </div>
+
+            <div class="hint-section">
+                <button class="hint-toggle" onclick="toggleHints(3)">
+                    💡 Hinweise
+                    <span class="hint-count" id="hint-count-3">3</span>
+                </button>
+                <div class="hint-box hidden" id="hint-box-3">
+                    <div id="hints-3"></div>
+                    <button class="hint-next-btn" id="hint-btn-3" onclick="showNextHint(3)">
+                        Nächsten Hinweis anzeigen →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div><!-- /puzzle-3 -->
+
+</div><!-- /screen-game -->
+
+
+<!-- ================================================================
+     SUCCESS OVERLAY (erscheint kurz nach jedem gelösten Rätsel)
+     ================================================================ -->
+<div id="success-overlay" class="hidden">
+    <div class="success-card">
+        <div class="icon">🔓</div>
+        <h2>CODE KORREKT</h2>
+        <p id="success-msg">Türverriegelung aufgehoben. Nächster Raum entsperrt.</p>
+        <button class="btn btn-success" onclick="nextPuzzle()">Weiter →</button>
+    </div>
+</div>
+
+
+<!-- ================================================================
+     END SCREEN – Escaped!
+     ================================================================ -->
+<div id="screen-end" class="hidden">
+    <div class="end-icon">🏃</div>
+    <div class="end-title">ENTKOMMEN!</div>
+    <div class="end-sub">CHEM-LOCK 3000 – ENTSPERRT</div>
+
+    <div class="end-stats">
+        <div class="stat-row">
+            <span class="stat-label">BENÖTIGTE ZEIT</span>
+            <span class="stat-val" id="end-time">—</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">VERBLEIBENDE ZEIT</span>
+            <span class="stat-val" id="end-remaining">—</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">VERWENDETE HINWEISE</span>
+            <span class="stat-val" id="end-hints">—</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">BEWERTUNG</span>
+            <span class="stat-val" id="end-rating">—</span>
+        </div>
+    </div>
+
+    <p style="color:var(--text-muted); font-size:0.85rem; max-width:500px; margin-bottom:1.5rem; line-height:1.7;">
+        Dr. Molitors System war gut – aber du warst besser.
+        Du hast alle vier chemischen Codes geknackt und das Institut verlassen.
+        Er wird es morgen früh erfahren.
+    </p>
+    <button class="btn btn-outline" onclick="restartGame()">↺ Nochmal spielen</button>
+</div>
+
+
+<!-- ================================================================
+     TIMEOUT SCREEN
+     ================================================================ -->
+<div id="screen-timeout" class="hidden">
+    <div class="timeout-icon">⏰</div>
+    <div class="timeout-title">ZEIT ABGELAUFEN</div>
+    <p class="timeout-sub">
+        Das CHEM-LOCK 3000-System hat sich permanent gesperrt.
+        Du bleibst eingeschlossen – bis der Hausmeister morgen früh aufschließt.
+        Nächstes Mal schneller mit der Chemie!
+    </p>
+    <button class="btn btn-danger" onclick="restartGame()">↺ Nochmal versuchen</button>
+</div>
+
+
+<!-- ================================================================
+     JAVASCRIPT
+     ================================================================ -->
+<script>
+    /* ==============================================================
+       KONFIGURATION
+       Hier können Rätsel, Codes und Timer angepasst werden.
+       ============================================================== */
+
+    // Timer in Minuten
+    const TIMER_MINUTES = 40;
+
+    /* Lösungscodes – gespeichert als Base64-kodierte Strings.
+       Zum Ändern: btoa("NEUER_CODE") in der Browser-Konsole ausführen
+       und den Wert hier ersetzen.
+       Rätsel 1: "7463"  → btoa("7463")
+       Rätsel 2: "3251"  → btoa("3251")
+       Rätsel 3: "1534"  → btoa("1534")
+       Rätsel 4: "ESTER" → btoa("ESTER")                           */
+    const CODE_HASHES = [
+        btoa("7463"),
+        btoa("3251"),
+        btoa("1534"),
+        btoa("ESTER"),
+    ];
+
+    /* Hinweise – je 3 pro Rätsel, von allgemein bis konkret.
+       Werden nacheinander durch den Hinweis-Button freigeschaltet.  */
+    const HINTS = [
+        // Rätsel 1 – Oxidationszahlen
+        [
+            "Grundregeln: Sauerstoff hat fast immer die OZ −2. Alkalimetalle (Na, K) haben immer +1. Erdalkalimetalle (Ca, Mg) immer +2. Die Summe aller OZ ergibt die Gesamtladung der Verbindung.",
+            "Beispiel für KMnO₄: K ist +1, vier Sauerstoffe sind je −2 (Summe −8). Da die Verbindung neutral ist: +1 + OZ(Mn) − 8 = 0 → OZ(Mn) = +7.",
+            "Lösungsweg für alle vier: Mn(KMnO₄) = +7 | S(Na₂SO₃): 2·(+1) + S + 3·(−2) = 0 → S = +4 | Cr(K₂Cr₂O₇): 2·(+1) + 2·Cr + 7·(−2) = 0 → Cr = +6 | N(NH₄⁺): N + 4·(+1) = +1 → N = −3, Absolutwert = 3",
+        ],
+        // Rätsel 2 – pH-Wert
+        [
+            "Starke Säuren (HCl, HBr, HNO₃) dissoziieren vollständig: c(H⁺) = c(Säure). Starke Basen (NaOH, KOH) auch: c(OH⁻) = c(Base). pH = −log₁₀ c(H⁺), pOH = −log₁₀ c(OH⁻).",
+            "Praktische Regel: Wenn c = 10⁻ⁿ mol/L, dann ist pH (bzw. pOH) direkt gleich n. Beispiel: c(HCl) = 10⁻³ mol/L → pH = 3.",
+            "Alle Ergebnisse: HCl (10⁻³) → pH = 3 | KOH (10⁻²) → pOH = 2 | HBr (10⁻⁵) → pH = 5 | NaOH (10⁻¹) → pOH = 1. Code: 3251",
+        ],
+        // Rätsel 3 – Stöchiometrie
+        [
+            "Balanciere in dieser Reihenfolge: (1) Kohlenstoff: Zähle C-Atome auf der linken Seite, setze den Koeffizienten für CO₂ entsprechend. (2) Wasserstoff: Zähle H-Atome, setze Koeffizienten für H₂O. (3) Sauerstoff: Zuletzt O₂-Koeffizient anpassen.",
+            "C₃H₈ hat 3 C-Atome → 3 CO₂. C₃H₈ hat 8 H-Atome → 4 H₂O (da jedes Wasser 2 H enthält). Jetzt O zählen: rechts 3·2 + 4·1 = 10 O-Atome → 5 O₂ auf der linken Seite.",
+            "Vollständig balancierte Gleichung: 1 C₃H₈ + 5 O₂ → 3 CO₂ + 4 H₂O. Koeffizienten in der richtigen Reihenfolge: 1, 5, 3, 4 → Code: 1534",
+        ],
+        // Rätsel 4 – Organische Chemie
+        [
+            "Essigsäure (Ethansäure) enthält die Carboxylgruppe (–COOH). Ethanol enthält die Hydroxylgruppe (–OH). Wenn eine Carbonsäure mit einem Alkohol reagiert, wird eine spezielle Bindung gebildet: die Esterbindung (–COO–).",
+            "Der Reaktionstyp ist eine Kondensationsreaktion (genauer: Veresterung oder Esterifikation). Das Produkt – Ethylacetat (CH₃-COO-CH₂CH₃) – gehört zur Stoffklasse der ...",
+            "Das Produkt Ethylacetat (Ethylethanoat) gehört zur Stoffklasse der ESTER. Typisch für Ester ist der süßliche Fruchtgeruch. Die –COO– Gruppe ist die charakteristische funktionelle Gruppe.",
+        ],
+    ];
+
+    /* Nachrichten für die Erfolgs-Overlays                          */
+    const SUCCESS_MESSAGES = [
+        "Schleusentor entsperrt. Weg in Labor A frei.",
+        "pH-Kalibrierung bestätigt. Zugang zu Chemikalienlager gewährt.",
+        "Lagerraum entsperrt. Notausgang in Sichtweite.",
+        "Finaler Code akzeptiert. CHEM-LOCK 3000 deaktiviert.",
+    ];
+
+
+    /* ==============================================================
+       SPIELZUSTAND
+       ============================================================== */
+    const state = {
+        currentPuzzle: 0,
+        timerInterval: null,
+        secondsRemaining: TIMER_MINUTES * 60,
+        secondsElapsed: 0,
+        hintsRevealed: [0, 0, 0, 0],   // Anzahl bereits gezeigter Hinweise pro Rätsel
+        hintsOpen: [false, false, false, false],
+        running: false,
+    };
+
+
+    /* ==============================================================
+       SPIELSTART
+       ============================================================== */
+    function startGame() {
+        document.getElementById('screen-start').classList.add('hidden');
+        document.getElementById('screen-game').classList.remove('hidden');
+        document.getElementById('header').classList.remove('hidden');
+
+        state.running = true;
+        state.secondsRemaining = TIMER_MINUTES * 60;
+        state.secondsElapsed = 0;
+        updateTimerDisplay();
+
+        // Timer starten
+        state.timerInterval = setInterval(tick, 1000);
+
+        // Erstes Rätsel fokussieren
+        document.getElementById('input-0').focus();
+    }
+
+
+    /* ==============================================================
+       TIMER
+       ============================================================== */
+    function tick() {
+        state.secondsRemaining--;
+        state.secondsElapsed++;
+        updateTimerDisplay();
+
+        if (state.secondsRemaining <= 0) {
+            clearInterval(state.timerInterval);
+            showTimeout();
+        }
+    }
+
+    function updateTimerDisplay() {
+        const m = Math.floor(state.secondsRemaining / 60);
+        const s = state.secondsRemaining % 60;
+        const el = document.getElementById('timer');
+        el.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+
+        // Farbe wechseln je nach verbleibender Zeit
+        el.className = '';
+        if (state.secondsRemaining <= 300) el.classList.add('danger');       // ≤ 5 Min
+        else if (state.secondsRemaining <= 600) el.classList.add('warn');    // ≤ 10 Min
+    }
+
+    function formatTime(totalSeconds) {
+        const m = Math.floor(totalSeconds / 60);
+        const s = totalSeconds % 60;
+        return `${m} Min ${String(s).padStart(2,'0')} Sek`;
+    }
+
+
+    /* ==============================================================
+       CODE ÜBERPRÜFUNG
+       ============================================================== */
+    function submitCode(puzzleIndex) {
+        const input = document.getElementById(`input-${puzzleIndex}`);
+        const feedback = document.getElementById(`feedback-${puzzleIndex}`);
+        const value = input.value.trim().toUpperCase();
+
+        if (!value) return;
+
+        // Vergleich mit dem (Base64-dekodierten) Lösungscode
+        const correct = atob(CODE_HASHES[puzzleIndex]).toUpperCase();
+
+        if (value === correct) {
+            // Richtig!
+            input.classList.remove('error');
+            input.classList.add('success');
+            feedback.className = 'feedback ok';
+            feedback.textContent = '✓ Korrekt! Entsperrung wird durchgeführt…';
+
+            // Hinweis-Box schließen
+            const hintBox = document.getElementById(`hint-box-${puzzleIndex}`);
+            if (hintBox) hintBox.classList.add('hidden');
+
+            // Input deaktivieren
+            input.disabled = true;
+
+            // Kurze Pause, dann Erfolgs-Overlay
+            setTimeout(() => showSuccessOverlay(puzzleIndex), 600);
+
+        } else {
+            // Falsch
+            input.classList.remove('success');
+            input.classList.add('error');
+            feedback.className = 'feedback err';
+            feedback.textContent = '✗ Falscher Code. Versuche es erneut.';
+
+            // Shake-Animation zurücksetzen
+            setTimeout(() => input.classList.remove('error'), 400);
+        }
+    }
+
+
+    /* ==============================================================
+       ERFOLGS-OVERLAY & RÄTSEL-FORTSCHRITT
+       ============================================================== */
+    function showSuccessOverlay(puzzleIndex) {
+        const overlay = document.getElementById('success-overlay');
+        const msg = document.getElementById('success-msg');
+
+        if (puzzleIndex === CODE_HASHES.length - 1) {
+            // Letztes Rätsel gelöst
+            msg.textContent = "Alle Sicherheitsebenen überwunden. Notausgang öffnet sich…";
+        } else {
+            msg.textContent = SUCCESS_MESSAGES[puzzleIndex];
+        }
+
+        overlay.classList.remove('hidden');
+    }
+
+    function nextPuzzle() {
+        const overlay = document.getElementById('success-overlay');
+        overlay.classList.add('hidden');
+
+        const current = state.currentPuzzle;
+
+        // Fortschritts-Dot auf "erledigt" setzen
+        document.getElementById(`pdot-${current}`).classList.remove('active');
+        document.getElementById(`pdot-${current}`).classList.add('done');
+
+        if (current === CODE_HASHES.length - 1) {
+            // Spiel gewonnen
+            showEnd();
+            return;
+        }
+
+        // Nächstes Rätsel einblenden
+        state.currentPuzzle++;
+        const next = state.currentPuzzle;
+
+        document.getElementById(`puzzle-${next}`).classList.remove('hidden');
+        document.getElementById(`pdot-${next}`).classList.add('active');
+
+        // Zum neuen Rätsel scrollen
+        setTimeout(() => {
+            document.getElementById(`puzzle-${next}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.getElementById(`input-${next}`).focus();
+        }, 100);
+    }
+
+
+    /* ==============================================================
+       HINWEIS-SYSTEM
+       ============================================================== */
+    function toggleHints(puzzleIndex) {
+        const box = document.getElementById(`hint-box-${puzzleIndex}`);
+        state.hintsOpen[puzzleIndex] = !state.hintsOpen[puzzleIndex];
+
+        if (state.hintsOpen[puzzleIndex]) {
+            box.classList.remove('hidden');
+            // Ersten Hinweis sofort anzeigen, wenn noch keiner gezeigt wurde
+            if (state.hintsRevealed[puzzleIndex] === 0) {
+                showNextHint(puzzleIndex);
+            }
+        } else {
+            box.classList.add('hidden');
+        }
+    }
+
+    function showNextHint(puzzleIndex) {
+        const revealed = state.hintsRevealed[puzzleIndex];
+        const allHints = HINTS[puzzleIndex];
+
+        if (revealed >= allHints.length) return;
+
+        const container = document.getElementById(`hints-${puzzleIndex}`);
+        const hint = allHints[revealed];
+
+        // Neuen Hinweis-Eintrag erstellen
+        const div = document.createElement('div');
+        div.className = 'hint-item';
+        div.innerHTML = `
+            <span class="hint-num">HINWEIS ${revealed + 1}</span>
+            <span>${hint}</span>
+        `;
+        container.appendChild(div);
+
+        state.hintsRevealed[puzzleIndex]++;
+
+        // Zähler im Button aktualisieren
+        const remaining = allHints.length - state.hintsRevealed[puzzleIndex];
+        document.getElementById(`hint-count-${puzzleIndex}`).textContent = remaining;
+
+        // "Nächsten Hinweis"-Button deaktivieren wenn alle gezeigt
+        const btn = document.getElementById(`hint-btn-${puzzleIndex}`);
+        if (state.hintsRevealed[puzzleIndex] >= allHints.length) {
+            btn.disabled = true;
+            btn.textContent = 'Alle Hinweise verwendet';
+        }
+    }
+
+
+    /* ==============================================================
+       SPIEL-ENDE / TIMEOUT
+       ============================================================== */
+    function showEnd() {
+        clearInterval(state.timerInterval);
+        state.running = false;
+
+        document.getElementById('screen-game').classList.add('hidden');
+        document.getElementById('header').classList.add('hidden');
+        document.getElementById('screen-end').classList.remove('hidden');
+
+        // Statistiken
+        const elapsed = state.secondsElapsed;
+        const remaining = state.secondsRemaining;
+        const totalHints = state.hintsRevealed.reduce((a, b) => a + b, 0);
+
+        document.getElementById('end-time').textContent = formatTime(elapsed);
+        document.getElementById('end-remaining').textContent = formatTime(remaining);
+        document.getElementById('end-hints').textContent = `${totalHints} von ${HINTS.length * 3} möglichen`;
+
+        // Bewertung berechnen
+        let rating = '⭐⭐⭐⭐⭐ Ausgezeichnet';
+        if (totalHints > 6 || elapsed > 35 * 60)      rating = '⭐⭐ Solide';
+        else if (totalHints > 3 || elapsed > 25 * 60) rating = '⭐⭐⭐ Gut';
+        else if (totalHints > 0 || elapsed > 15 * 60) rating = '⭐⭐⭐⭐ Sehr gut';
+        document.getElementById('end-rating').textContent = rating;
+    }
+
+    function showTimeout() {
+        state.running = false;
+        document.getElementById('screen-game').classList.add('hidden');
+        document.getElementById('header').classList.add('hidden');
+        document.getElementById('screen-timeout').classList.remove('hidden');
+    }
+
+
+    /* ==============================================================
+       NEUSTART
+       ============================================================== */
+    function restartGame() {
+        // Alle Screens verstecken
+        document.getElementById('screen-end').classList.add('hidden');
+        document.getElementById('screen-timeout').classList.add('hidden');
+        document.getElementById('header').classList.add('hidden');
+
+        // State zurücksetzen
+        state.currentPuzzle = 0;
+        state.secondsRemaining = TIMER_MINUTES * 60;
+        state.secondsElapsed = 0;
+        state.hintsRevealed = [0, 0, 0, 0];
+        state.hintsOpen     = [false, false, false, false];
+        clearInterval(state.timerInterval);
+
+        // Puzzle-Cards zurücksetzen
+        for (let i = 0; i < 4; i++) {
+            const card = document.getElementById(`puzzle-${i}`);
+            if (i > 0) card.classList.add('hidden');
+            else card.classList.remove('hidden');
+
+            const input = document.getElementById(`input-${i}`);
+            input.value = '';
+            input.disabled = false;
+            input.classList.remove('success', 'error');
+
+            document.getElementById(`feedback-${i}`).textContent = '';
+
+            // Hint-Boxen leeren und schließen
+            document.getElementById(`hint-box-${i}`).classList.add('hidden');
+            document.getElementById(`hints-${i}`).innerHTML = '';
+            document.getElementById(`hint-count-${i}`).textContent = '3';
+            const hintBtn = document.getElementById(`hint-btn-${i}`);
+            hintBtn.disabled = false;
+            hintBtn.textContent = 'Nächsten Hinweis anzeigen →';
+        }
+
+        // Progress-Dots zurücksetzen
+        for (let i = 0; i < 4; i++) {
+            const dot = document.getElementById(`pdot-${i}`);
+            dot.classList.remove('done', 'active');
+            if (i === 0) dot.classList.add('active');
+        }
+
+        // Timer-Display zurücksetzen
+        document.getElementById('timer').className = '';
+        updateTimerDisplay();
+
+        // Startscreen zeigen
+        document.getElementById('screen-start').classList.remove('hidden');
+    }
+</script>
+
+</body>
+</html>
